@@ -925,8 +925,16 @@ def compile_to_c(node, variable_info):
         if "k_random()" in c_main_in or "k_random()" in GENERATED_C_FUNCS:
             c_zuf += "unsigned int k_s;\nfloat k_random() { k_s^=k_s<<13; k_s^=k_s>>17; k_s^=k_s<<5; return (float)k_s/4294967295.0f; }\n\n"
             c_mstart += "    k_s=(unsigned int)time(NULL)^(unsigned int)(unsigned long long)&k_s; if(k_s==0) k_s=42; srand(k_s);\n"
+            
+        c_code_core_math = ""
+        if "dot(" in c_main_in or "dot(" in GENERATED_C_FUNCS:
+            c_code_core_math += "float dot(float* a, float* b, int size) {\n"
+            c_code_core_math += "    float sum = 0.0f;\n"
+            c_code_core_math += "    for(int i = 0; i < size; i++) sum += a[i] * b[i];\n"
+            c_code_core_math += "    return sum;\n"
+            c_code_core_math += "}\n\n"
 
-        return c_incs + c_zuf + "// --- COMPILED KORTEX GENERICS ---\n" + GENERATED_C_FUNCS + "int main() {\n    setlocale(LC_ALL, \".UTF-8\");\n" + c_mstart + c_main_in + "    return 0;\n}\n"
+        return c_incs + c_zuf + "// --- COMPILED KORTEX GENERICS ---\n" + c_code_core_math + GENERATED_C_FUNCS + "int main() {\n    setlocale(LC_ALL, \".UTF-8\");\n" + c_mstart + c_main_in + "    return 0;\n}\n"
 
     # 2-4. Expressions (Numbers, Variables, Math, Function expressions)
     if isinstance(node, (NumberNode, VariableAccessNode, MathNode)):
@@ -1083,13 +1091,13 @@ def compile_to_c(node, variable_info):
 def start_compiler():
     if len(sys.argv) < 2:
         print("Error: You have to provide a file!")
-        print("Usage: python my_compiler.py <your_script.k> [delete_c_code]")
+        print("Usage: kortex <your_script.k> [delete_c_code]")
         return
         
     file_path = sys.argv[1]
     delete_c_code = False
     if len(sys.argv) >= 3:
-        delete_c_code = sys.argv[2].strip().lower() in ("1", "true", "ja", "yes", "y")
+        delete_c_code = sys.argv[2].strip().lower() in ("1", "true", "yes", "y")
     
     # 2. Load the code from our own file!
     try:
@@ -1122,16 +1130,15 @@ def start_compiler():
         
     print(f"Compiling to '{exe_file_name}' (-O3 Maximum Performance) ...")
     try:
-        subprocess.run(["gcc", c_file_name, "-o", exe_file_name, "-O3", "-lm"], check=True)
+        kpkg_dir = os.path.join(os.path.expanduser("~"), ".kortex", "packages")
+        subprocess.run(["gcc", c_file_name, "-o", exe_file_name, "-O3", "-lm", "-I", kpkg_dir], check=True)      
         print("Compilation successful!\n")
-        
+
         # 5. Cleanup
         if delete_c_code:    
             os.remove(c_file_name)
-        
-        print("--- PROGRAM OUTPUT ---")
+
         subprocess.run([f"./{exe_file_name}"])
-        print("--- END ---")
         
     except Exception as e:
         print("Compile error:", e)
